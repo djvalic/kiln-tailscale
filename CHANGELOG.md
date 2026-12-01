@@ -1,5 +1,11 @@
 # Changelog
 
+## kiln-tailscale 0.1.1 (unreleased)
+
+- `plugin.json` now says which Klipper hosts the plugin runs on: `"hosts": ["klippy", "kiln-host"]`
+  (Kiln OS plugin API 1.13). It was checked on both. Kiln OS 1.12 and older ignore the line, so
+  installs there work as before.
+
 ## kiln-tailscale 0.1.0 (unreleased)
 
 - The Kiln OS plugin: a Moonraker component starts Tailscale's tailscaled as user `klipper` in
