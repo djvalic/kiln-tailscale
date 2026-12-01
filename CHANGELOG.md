@@ -17,6 +17,9 @@
   port. An invalid list keeps Tailscale off with a warning. Shown in the status (`ports`). Implemented
   as a patch to Tailscale (`patches/0001`, `TS_KILN_ALLOWED_PORTS`: TCP to other ports gets a RST
   without connecting to 127.0.0.1, UDP is dropped), with Go tests run by the build script.
+- tailscaled runs with `GOMAXPROCS=1` (new option `cpu_cores`, default 1; 0 for Go's default) and
+  `GOMEMLIMIT=32MiB` (`memory_limit`, was 48MiB). Measured in qemu with a 0.8 MB/s stream: about
+  2.5 MB less memory and a third less CPU; the other core stays free for Klipper.
 - `bin/tailscaled`: Tailscale 1.104.7 with Kiln's patch, built from source by `tools/build_tailscale.sh` (Go 1.27.4,
   MIPS32 soft float, NaN2008 flag), without SSH, Taildrive, Taildrop, Serve/Funnel, exit nodes,
   routes, port mapping, log upload and the other features the plugin doesn't use.

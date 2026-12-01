@@ -247,6 +247,7 @@ def main():
         oom = int(f.read())
     record("started", argv=sys.argv[1:], nice=os.nice(0), oom_score_adj=oom,
            gomemlimit=os.environ.get("GOMEMLIMIT"),
+           gomaxprocs=os.environ.get("GOMAXPROCS"),
            ts_logs_dir=os.environ.get("TS_LOGS_DIR"),
            allowed_ports=os.environ.get("TS_KILN_ALLOWED_PORTS"), mode=mode,
            pid=os.getpid())

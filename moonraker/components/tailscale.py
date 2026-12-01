@@ -23,7 +23,9 @@
 #                     ("80, 7912"); empty: every port. Needs the patched
 #                     tailscaled (patches/0001, TS_KILN_ALLOWED_PORTS)
 #   login_server      another control server (Headscale); default Tailscale
-#   memory_limit      GOMEMLIMIT for tailscaled (default 48MiB)
+#   memory_limit      GOMEMLIMIT for tailscaled (default 32MiB)
+#   cpu_cores         GOMAXPROCS for tailscaled (default 1: one of the two
+#                     cores, so the other stays free for Klipper)
 #   state_dir         default <printer_data>/tailscale (the node's keys)
 #   socket            tailscaled's LocalAPI socket
 #   binary            the tailscaled program (default the plugin's bin/)
@@ -314,7 +316,8 @@ class KilnTailscale:
         self.hostname = config.get("hostname", "") or default_hostname()
         self.ports, self.ports_error = parse_ports(config.get("ports", ""))
         self.login_server = config.get("login_server", "").strip()
-        self.memory_limit = config.get("memory_limit", "48MiB").strip()
+        self.memory_limit = config.get("memory_limit", "32MiB").strip()
+        self.cpu_cores = config.getint("cpu_cores", 1, minval=0)
         self.state_dir = config.get(
             "state_dir", os.path.join(data_path, "tailscale"))
         if os.access(RUN_DIR, os.W_OK):
@@ -453,6 +456,14 @@ class KilnTailscale:
         env = dict(os.environ)
         if self.memory_limit:
             env["GOMEMLIMIT"] = self.memory_limit
+        # Go threads running Go code at once (0: Go's default, one per
+        # core). With 1, tailscaled's packet work (encryption, netstack)
+        # stays on one core and fewer threads wake each other up (measured
+        # in qemu with a 0.8 MB/s stream: about 2.5 MB less memory and a
+        # third less CPU; README, "Memory and CPU settings").
+        env.pop("GOMAXPROCS", None)
+        if self.cpu_cores:
+            env["GOMAXPROCS"] = str(self.cpu_cores)
         # logpolicy's directory (else ~/.local/share/tailscale)
         env["TS_LOGS_DIR"] = self.state_dir
         # Reachable local ports (patches/0001); unset: every port

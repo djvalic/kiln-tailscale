@@ -194,10 +194,32 @@ plugin's section is empty, so yours count):
 | `hostname` | `kiln-<printer name>` | The printer's name in your tailnet |
 | `ports` | every port | Only these local ports reachable from the tailnet, `80, 7912` ("What your tailnet can reach") |
 | `login_server` | Tailscale's | Another coordination server, such as your own Headscale (`https://headscale.example.com`) |
-| `memory_limit` | `48MiB` | tailscaled's memory target (Go's `GOMEMLIMIT`; a soft limit) |
+| `memory_limit` | `32MiB` | tailscaled's memory target (Go's `GOMEMLIMIT`; a soft limit) |
+| `cpu_cores` | `1` | How many cores tailscaled's Go code may use at once (Go's `GOMAXPROCS`); `0` is Go's default, both |
 | `state_dir` | `/home/klipper/printer_data/tailscale` | The printer's Tailscale identity (keys) |
 | `socket` | `/run/moonraker/kiln-tailscale/tailscaled.sock` | tailscaled's local control socket |
 | `binary` | the plugin's `bin/tailscaled` | |
+
+### Memory and CPU settings
+
+tailscaled is a Go program; two of Go's settings are set for the printer:
+
+- `cpu_cores: 1` (`GOMAXPROCS=1`): tailscaled's Go code runs on one core
+  at a time, so the other core stays free for Klipper and Moonraker, and
+  fewer threads hand packets to each other. Measured on a laptop running
+  the printer's tailscaled in qemu (Kiln's 2 cores, a 0.8 MB/s stream like
+  the camera): 2.5 MB less memory, idle and streaming, and about a third
+  less CPU than with both cores. qemu's CPU figures are only a hint for
+  the real processor; the memory figures matched the printer's.
+- `memory_limit: 32MiB` (`GOMEMLIMIT`): a soft ceiling. tailscaled's own
+  memory is 7-11 MB (the rest of what `top` shows is the program file,
+  which the system can drop and read again), so the limit only matters if
+  something makes it grow; then Go collects garbage harder instead of
+  growing.
+
+Go's garbage collector setting (`GOGC`) stays at its default: `GOGC=50`
+saved another 2 MB while streaming but collected 2.5 times as often and
+cost more CPU, and CPU is the scarcer resource while the camera streams.
 
 ## Removing it from your tailnet
 
@@ -250,9 +272,10 @@ With Extended memory on and the plugin enabled:
 1. `TAILSCALE_STATUS`: waiting for login, with the link; open it.
 2. `TAILSCALE_STATUS`: connected; open `http://<tailnet name>/` from a
    phone with mobile data (not your Wi-Fi): Fluidd, camera, a file upload.
-3. Memory and CPU: `grep -E 'VmRSS|VmHWM' /proc/$(pidof tailscaled)/status`
+3. Memory and CPU: `grep -E 'VmRSS|VmHWM|RssAnon|RssFile' /proc/$(pidof tailscaled)/status`
    and `top -b -n 1 | grep tailscaled`, idle and while Fluidd shows the
-   camera over Tailscale.
+   camera over Tailscale. `RssAnon` is tailscaled's own memory; `RssFile`
+   is the program file, which the system can drop under pressure.
 4. `TAILSCALE_LOGOUT`, then remove it in the admin console.
 
 ## Licence and credits

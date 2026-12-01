@@ -127,6 +127,16 @@ TAGS=$(GOOS= GOARCH= CGO_ENABLED=0 "$GO" run ./cmd/featuretags --min --add="$TS_
 eval "$(CGO_ENABLED=0 GOOS= GOARCH= "$GO" run ./cmd/mkversion)"
 LDFLAGS="-s -w -X tailscale.com/version.longStamp=$VERSION_LONG -X tailscale.com/version.shortStamp=$VERSION_SHORT"
 
+# Soft float on purpose, although the printer has an FPU. Go's mips32 hard
+# float code needs the FPU in FR=0 mode (it splits each 64-bit FPU load
+# and store into two 32-bit ones, and saves odd FPU registers as halves on
+# preemption); Kiln's userspace runs FR=1 (FP64). The kernel would give a
+# hard float Go binary FR=0, which is fast only if the X2600 can switch to
+# FR=0 in hardware; if not, every FPU instruction traps to the kernel's
+# emulator. Either way there is little to win: tailscaled's packet work
+# (ChaCha20-Poly1305, WireGuard, netstack) is integer code; soft float was
+# about 3% of its CPU in a profile of a camera-like stream, and hard float
+# makes the binary only 30 KB smaller.
 OUT=$CACHE/tailscaled.mipsle
 rm -f "$OUT"
 CGO_ENABLED=0 GOOS=linux GOARCH=mipsle GOMIPS=softfloat \

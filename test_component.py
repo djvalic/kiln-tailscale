@@ -93,6 +93,12 @@ class Config:
     def getboolean(self, key, default=None):
         return bool(self.opts.get(key, default))
 
+    def getint(self, key, default=None, minval=None):
+        v = int(self.opts.get(key, default))
+        if minval is not None and v < minval:
+            raise ValueError("%s below %d" % (key, minval))
+        return v
+
 
 class Env:
     """A data path, a memory file, a socket and the fake binary."""
@@ -268,6 +274,28 @@ async def test_ports():
     env.cleanup()
 
 
+async def test_cpu_cores():
+    env = Env()
+    os.environ["GOMAXPROCS"] = "7"  # from outside: never passed on
+    try:
+        srv, c = env.component(cpu_cores=0)
+        await c.component_init()
+        await wait_for(lambda: c.get_status()["state"] == "needs_login")
+        check("cpu_cores 0: no GOMAXPROCS for tailscaled (Go's default)",
+              env.calls("started")[-1]["gomaxprocs"] is None)
+        await c.close()
+    finally:
+        del os.environ["GOMAXPROCS"]
+    srv, c = env.component(cpu_cores=2, memory_limit="64MiB")
+    await c.component_init()
+    await wait_for(lambda: len(env.calls("started")) == 2)
+    started = env.calls("started")[-1]
+    check("cpu_cores 2, memory_limit 64MiB: passed on",
+          started["gomaxprocs"] == "2" and started["gomemlimit"] == "64MiB")
+    await c.close()
+    env.cleanup()
+
+
 async def test_memory_guard():
     for mem, hw in (("standard", 512), ("standard", 256), (None, 512)):
         env = Env(mem=mem, hw=hw)
@@ -334,8 +362,9 @@ async def test_first_start_login_restart():
         "--socket=" + env.sock, "--port=0")))
     check("nice 19", started and started[0]["nice"] == 19)
     check("oom_score_adj 1000", started and started[0]["oom_score_adj"] == 1000)
-    check("GOMEMLIMIT and TS_LOGS_DIR set", started and
-          started[0]["gomemlimit"] == "48MiB" and
+    check("GOMEMLIMIT, GOMAXPROCS and TS_LOGS_DIR set", started and
+          started[0]["gomemlimit"] == "32MiB" and
+          started[0]["gomaxprocs"] == "1" and
           started[0]["ts_logs_dir"] == env.state)
     start = env.calls("start")
     prefs = start[0]["body"]["UpdatePrefs"] if start else {}
@@ -568,6 +597,7 @@ def test_plugin_files():
 async def main_async():
     await test_memory_guard()
     await test_ports()
+    await test_cpu_cores()
     await test_override()
     await test_first_start_login_restart()
     await test_oom()
